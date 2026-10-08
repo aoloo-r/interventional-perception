@@ -7,6 +7,11 @@ Each experiment ``e`` has a discrete observation model ``L_e[h, y] = P(y | h, e)
 
 and the test stops when ``max(p) >= threshold`` or no remaining experiment is informative enough
 (the surface is then labelled ``imagined`` in the costmap).
+
+The update treats outcomes as independent given the hypothesis. That holds across different
+experiments but not across repeats of one experiment on a static scene, which share the same
+systematic error, so each experiment is run at most ``max_repeats`` times (default once); a driver
+should average over frames inside one run rather than feed frames in as separate outcomes.
 """
 
 from __future__ import annotations
@@ -29,6 +34,7 @@ class SequentialTest:
     costs: Mapping[Hashable, float]
     threshold: float = 0.95
     min_gain_per_cost: float = 1e-3
+    max_repeats: int = 1
     prior: np.ndarray | None = None
     posterior: np.ndarray = field(init=False)
     history: list[tuple[Hashable, int]] = field(init=False, default_factory=list)
@@ -60,6 +66,10 @@ class SequentialTest:
         if self.decided:
             return None
         cands = list(available) if available is not None else list(self.likelihoods)
+        done = [e for e, _ in self.history]
+        cands = [e for e in cands if done.count(e) < self.max_repeats]
+        if not cands:
+            return None
         scored = [(self.expected_gain(e) / self.costs[e], e) for e in cands]
         best_score, best = max(scored, key=lambda t: t[0])
         return best if best_score >= self.min_gain_per_cost else None

@@ -1,0 +1,100 @@
+"""Emitter go/no-go bench: capture a strobed IR sequence and report how reliably it alternates.
+
+    python scripts/emitter_bench.py capture --frames 600        # RealSense D4xx on USB
+    python scripts/emitter_bench.py report data/bench/<file>.npz
+
+Point the camera at a matte wall 1-2 m away for the reference run, then repeat at other ranges and
+lighting levels. Captures are written under data/bench/ (git-ignored).
+"""
+
+from __future__ import annotations
+
+import argparse
+import time
+from pathlib import Path
+
+import numpy as np
+
+from interventional_perception.emitter import alternation_report, dot_energy, mean_level
+
+FEATURES = {"pattern": dot_energy, "flood": mean_level}
+
+
+def capture_realsense(n_frames: int, width: int, height: int, fps: int) -> dict[str, np.ndarray]:
+    import pyrealsense2 as rs
+
+    cfg = rs.config()
+    cfg.enable_stream(rs.stream.depth, width, height, rs.format.z16, fps)
+    cfg.enable_stream(rs.stream.infrared, 1, width, height, rs.format.y8, fps)
+    pipe = rs.pipeline()
+    profile = pipe.start(cfg)
+    try:
+        dev = profile.get_device()
+        sensor = dev.first_depth_sensor()
+        if not sensor.supports(rs.option.emitter_on_off):
+            raise SystemExit(f"{dev.get_info(rs.camera_info.name)}: no emitter on/off option")
+        sensor.set_option(rs.option.emitter_enabled, 1)
+        sensor.set_option(rs.option.emitter_on_off, 1)
+        print(dev.get_info(rs.camera_info.name), "fw", dev.get_info(rs.camera_info.firmware_version))
+
+        for _ in range(fps):  # let exposure settle
+            pipe.wait_for_frames()
+
+        laser_mode = rs.frame_metadata_value.frame_laser_power_mode
+        frames, stamps, numbers, reported = [], [], [], []
+        for _ in range(n_frames):
+            ir = pipe.wait_for_frames().get_infrared_frame(1)
+            frames.append(np.asanyarray(ir.get_data()).copy())
+            stamps.append(ir.get_timestamp() / 1000.0)
+            numbers.append(ir.get_frame_number())
+            reported.append(ir.get_frame_metadata(laser_mode) if ir.supports_frame_metadata(laser_mode) else -1)
+    finally:
+        pipe.stop()
+    return {
+        "frames": np.stack(frames),
+        "timestamps_s": np.array(stamps),
+        "frame_numbers": np.array(numbers),
+        "reported_on": np.array(reported),
+    }
+
+
+def report(path: Path, mode: str) -> None:
+    rec = np.load(path)
+    values = np.array([FEATURES[mode](f) for f in rec["frames"]])
+    reported = rec["reported_on"] if "reported_on" in rec and (rec["reported_on"] >= 0).all() else None
+    r = alternation_report(values, rec["timestamps_s"], reported)
+    print(f"{path.name}  [{mode}]")
+    for name in r.__dataclass_fields__:
+        value = getattr(r, name)
+        print(f"  {name:18s} {value:.4g}" if isinstance(value, float) else f"  {name:18s} {value}")
+    print("  verdict            ", "GO" if r.passes() else "NO-GO")
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    cap = sub.add_parser("capture")
+    cap.add_argument("--frames", type=int, default=600)
+    cap.add_argument("--width", type=int, default=848)
+    cap.add_argument("--height", type=int, default=480)
+    cap.add_argument("--fps", type=int, default=30)
+    cap.add_argument("--label", default="realsense")
+    cap.add_argument("--out", type=Path, default=Path("data/bench"))
+    rep = sub.add_parser("report")
+    rep.add_argument("path", type=Path)
+    rep.add_argument("--mode", choices=list(FEATURES), default="pattern")
+    args = ap.parse_args()
+
+    if args.cmd == "capture":
+        rec = capture_realsense(args.frames, args.width, args.height, args.fps)
+        args.out.mkdir(parents=True, exist_ok=True)
+        path = args.out / f"{args.label}_{time.strftime('%Y%m%d_%H%M%S')}.npz"
+        np.savez_compressed(path, **rec)
+        print("saved", path)
+        report(path, "pattern")
+    else:
+        report(args.path, args.mode)
+
+
+if __name__ == "__main__":
+    main()

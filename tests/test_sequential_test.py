@@ -54,3 +54,28 @@ def test_converges_to_mirror_on_any_platform(platform):
 def test_platform_without_active_sensing_is_rejected():
     with pytest.raises(ValueError):
         Platform("passive", "camera only", {Experiment.RANGE_SCAN: 0.1}).validate()
+
+
+@pytest.mark.parametrize("platform", list(PLATFORMS.values()), ids=list(PLATFORMS))
+def test_no_experiment_is_repeated_by_default(platform):
+    t = make_test(platform, threshold=0.999)
+    for _ in range(10):
+        e = t.choose()
+        if e is None:
+            break
+        t.update(e, 3 if e == Experiment.PATTERN_STROBE else 2)
+    ran = [e for e, _ in t.history]
+    assert ran == [Experiment.PATTERN_STROBE, Experiment.LATERAL_MOTION]
+    assert not t.decided  # out of experiments below threshold -> caller labels it imagined
+
+
+def test_one_strobe_alone_does_not_decide_mirror():
+    t = make_test(REALSENSE, threshold=0.95)
+    t.update(Experiment.PATTERN_STROBE, 3)
+    assert not t.decided and t.choose() == Experiment.LATERAL_MOTION
+
+
+def test_max_repeats_allows_opt_in_repeats():
+    t = make_test(REALSENSE, threshold=0.95, max_repeats=2)
+    t.update(Experiment.PATTERN_STROBE, 3)
+    assert t.choose() == Experiment.PATTERN_STROBE
