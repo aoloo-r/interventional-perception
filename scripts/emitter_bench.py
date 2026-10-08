@@ -26,16 +26,29 @@ def capture_realsense(n_frames: int, width: int, height: int, fps: int) -> dict[
     cfg = rs.config()
     cfg.enable_stream(rs.stream.depth, width, height, rs.format.z16, fps)
     cfg.enable_stream(rs.stream.infrared, 1, width, height, rs.format.y8, fps)
+    devices = rs.context().query_devices()
+    if len(devices) == 0:
+        raise SystemExit("no RealSense device found")
+    dev = devices[0]
+    sensor = dev.first_depth_sensor()
+    if not sensor.supports(rs.option.emitter_on_off):
+        raise SystemExit(f"{dev.get_info(rs.camera_info.name)}: no emitter on/off option")
+    print(dev.get_info(rs.camera_info.name), "fw", dev.get_info(rs.camera_info.firmware_version))
+
+    # The toggle persists on the device between runs. On a D435i (fw 5.15) a stream started with
+    # it already on delivered no frames, and re-sending the value it already has is rejected, so
+    # it is cleared while idle and switched on only once frames are arriving.
+    if sensor.get_option(rs.option.emitter_on_off) != 0:
+        sensor.set_option(rs.option.emitter_on_off, 0)
+    if sensor.get_option(rs.option.emitter_enabled) != 1:
+        sensor.set_option(rs.option.emitter_enabled, 1)
+
+    cfg.enable_device(dev.get_info(rs.camera_info.serial_number))
     pipe = rs.pipeline()
     profile = pipe.start(cfg)
     try:
-        dev = profile.get_device()
-        sensor = dev.first_depth_sensor()
-        if not sensor.supports(rs.option.emitter_on_off):
-            raise SystemExit(f"{dev.get_info(rs.camera_info.name)}: no emitter on/off option")
-        sensor.set_option(rs.option.emitter_enabled, 1)
-        sensor.set_option(rs.option.emitter_on_off, 1)
-        print(dev.get_info(rs.camera_info.name), "fw", dev.get_info(rs.camera_info.firmware_version))
+        pipe.wait_for_frames()
+        profile.get_device().first_depth_sensor().set_option(rs.option.emitter_on_off, 1)
 
         for _ in range(fps):  # let exposure settle
             pipe.wait_for_frames()
