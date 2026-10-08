@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "interventional-perception"
+version = "0.1.0"
+description = "Interventional perception: surface hypotheses tested with the robot's own light, motion and contact"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.24"]
+
+[project.optional-dependencies]
+dev = ["pytest>=7"]
+camera = ["depthai>=2.24", "opencv-python>=4.8"]
+
+[tool.setuptools.packages.find]
+include = ["interventional_perception*"]

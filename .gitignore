@@ -1,0 +1,15 @@
+data/*
+!data/README.md
+*.bag
+*.db3
+*.mcap
+*.pt
+*.pth
+*.onnx
+__pycache__/
+*.egg-info/
+.venv/
+.pytest_cache/
+*.aux
+*.log
+*.out

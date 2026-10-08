@@ -1,0 +1,238 @@
+% Interventional Perception -- Project Proposal
+% Two-column article format. Compile with: pdflatex interventional_perception_proposal.tex
+\documentclass[10pt,twocolumn,letterpaper]{article}
+
+\usepackage[margin=0.55in,columnsep=0.22in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{mathptmx}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric,arrows.meta,positioning}
+\usepackage[font=small,skip=3pt]{caption}
+\usepackage{titlesec}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+
+% Compact headings, lists and float spacing
+\titleformat{\section}{\normalsize\bfseries}{\thesection}{0.6em}{}
+\titlespacing*{\section}{0pt}{6pt plus 2pt minus 1pt}{2pt}
+\titleformat{\subsection}{\normalsize\itshape\bfseries}{\thesubsection}{0.5em}{}
+\titlespacing*{\subsection}{0pt}{4pt plus 1pt minus 1pt}{1pt}
+\setlist{nosep,leftmargin=1.1em}
+\setlength{\parskip}{0pt plus 1.5pt}
+\setlength{\parindent}{1em}
+\setlength{\textfloatsep}{6pt plus 1pt minus 1pt}
+\setlength{\dbltextfloatsep}{6pt plus 1pt minus 1pt}
+\setlength{\abovedisplayskip}{3pt}
+\setlength{\belowdisplayskip}{3pt}
+
+\title{\vspace{-1.5em}\Large\bfseries Interventional Perception --- Project Proposal}
+\author{Austine Oloo\\
+\normalsize Department of Computer Science, Binghamton University\\
+\normalsize \texttt{aoloo@binghamton.edu}}
+\date{\normalsize September 27, 2026}
+
+\begin{document}
+\maketitle
+
+\section{Introduction}
+
+This proposal develops \textbf{interventional perception}: a low-cost mobile robot that determines what a surface is by running small physical experiments with its own infrared emitters and its own motion, so that it trusts its map only where it has been verified and navigates more safely.
+
+Passive perception infers what a surface is from how it looks. A wall mirror, a frameless glass door, a photorealistic poster and a television playing a corridor all look like geometry, so stereo, LiDAR and learned depth are fooled together, and the planner drives into the glass or stops for the poster. These failures are systematic and explained by optics rather than noise, which is exactly why a controlled experiment can settle them where further observation cannot.
+
+The proposed system, built on the TurtleBot4~\cite{tb4manual}, has four parts: (1)~five surface hypotheses (real geometry, flat picture, video screen, planar mirror, glass pane), each with a physics model of what every experiment should return; (2)~an intervention set the robot already carries: strobing the OAK-D Pro's IR dot projector and flood LED~\cite{oakdpro} on alternate frames, a 10--20~cm sidestep for parallax, the RPLIDAR return, and the Create~3's bumper IR~\cite{create3ros} at contact range; (3)~a sequential hypothesis test that selects the next experiment by information per unit cost and stops when one class dominates; (4)~a Nav2~\cite{nav2} costmap layer that carries each cell's class and provenance (measured, verified, or imagined), so that the planner detours only where the robot could not verify.
+
+\section{Motivation and Related Work}
+
+The problem is the failure that users actually see: LiDAR maps walls behind a mirror and a TurtleBot3 detected its own reflection as an obstacle~\cite{damodaran2023}, and the stereo matching that the OAK-D Pro runs on board is known to break on transparent and mirror surfaces~\cite{booster2024,costanzino2023}. Learned depth adds a second failure class: on the 3D-Visual-Illusion benchmark, Depth Anything~V2~\cite{dav2} mis-estimates 61\% of pixels (bad2) on posters and screens where classical stereo mis-estimates 24--29\%, and the multi-view models DUSt3R~\cite{dust3r} and VGGT~\cite{vggt} retain the same monocular bias despite having parallax available~\cite{yao2025}. A review of approximately 25 robotics papers on specular and pictorial surfaces published since 2022, conducted for this proposal, found six that ran a real robot in closed loop, all on glass or glare~\cite{hopkins2025,weerakoon2024}; none navigates a mirror as a mirror, and none treats a picture or a screen at all.
+
+The project sits in \textbf{active perception at the sensor level}, with \textbf{sensor fusion} as its method and \textbf{obstacle detection} as its output. Bajcsy, Aloimonos and Tsotsos define an active perceiver as one that controls its own sensing, explicitly including ``light levels''~\cite{bajcsy2018}, yet every mobile system that controls onboard light today does so to improve feature quality for SLAM, never to test a hypothesis. Nav2 is used unchanged; every contribution lies in the perception pipeline. Prior work that the project builds on or must outperform: the cue that a flash reveals glass exists on a handheld DSLR, with no robot and no decision about when to flash~\cite{yan2025}; the closest system, a 280~g quadrotor, detects glass from its ToF projector's own speckle at 92\% precision but never modulates the emitter and handles only glass; M-ary sequential hypothesis testing with action costs was demonstrated over viewpoints for object recognition~\cite{atanasov2013} and rests on the theory of active sequential testing~\cite{naghshvar2013}; and two TurtleBot systems, LiDAR-anchored learned depth~\cite{pushparaju2026} and LiDAR-intensity glass detection, serve as closed-loop baselines. Yao et al.\ correct illusions by asking a vision-language model to guess which image regions to trust; the proposed method replaces the guess with a measurement.
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[
+  font=\footnotesize,
+  node distance=5mm and 7mm,
+  box/.style={draw, rounded corners=3pt, align=center, minimum height=10mm, text width=29mm, inner sep=2pt},
+  main/.style={box, fill=black!8, thick, minimum height=8mm},
+  dec/.style={draw, diamond, aspect=2.2, align=center, inner sep=1pt},
+  arr/.style={-{Latex[length=2.5mm]}}
+]
+\node[box] (hyp) {\textbf{Hypotheses}\\[1pt] {\scriptsize real, picture, screen,\\ mirror, glass}};
+\node[box, right=of hyp] (choose) {\textbf{Choose experiment}\\[1pt] {\scriptsize most information\\ per unit cost}};
+\node[box, right=of choose] (run) {\textbf{Run and compare}\\[1pt] {\scriptsize strobe dot or flood,\\ sidestep, LiDAR, bump}};
+\node[dec, right=of run] (dec) {Decisive?};
+\node[main, below=of dec] (cm) {\textbf{Costmap layer}\\[1pt] {\scriptsize class + provenance}};
+\draw[arr] (hyp) -- (choose);
+\draw[arr] (choose) -- (run);
+\draw[arr] (run) -- (dec);
+\draw[arr] (dec) -- node[right, font=\scriptsize] {yes} (cm);
+\draw[arr] (dec.north) -- ++(0,5mm) -| node[above, pos=0.25, font=\scriptsize] {no: run another experiment} (choose.north);
+\end{tikzpicture}
+\caption{The interventional perception loop (four steps, one decision): experiments run until one hypothesis survives, then its class and provenance are written to the costmap.}
+\label{fig:loop}
+\end{figure*}
+
+\begin{table*}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}p{0.29\textwidth}>{\raggedright\arraybackslash}p{0.215\textwidth}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Hypothesis} & \textbf{Dot projector strobed} & \textbf{Flood LED strobed} & \textbf{10--20~cm sidestep} & \textbf{RPLIDAR} \\
+\midrule
+Real geometry & dots land at stereo depth & inverse-square falloff at that depth & parallax matches depth & range matches \\
+Flat picture & dots on one plane & uniform falloff, no relief shading & pure homography & range is the plane \\
+Video screen & dots washed out by emission & no differential response & pure homography & range is the plane \\
+Planar mirror & flipped copy of own pattern; highlight on plane & virtual scene lit as if twice as far & parallax of the virtual room & range to reflected scene \\
+Glass pane & dots pass through; faint specular set at pane & weak diffuse return; pane highlight & parallax of far scene & beam passes through \\
+\bottomrule
+\end{tabularx}
+\caption{Predicted signature of each experiment under each surface hypothesis, derived from optics rather than training data.}
+\label{tab:hyp}
+\end{table*}
+
+\section{Proposed Approach}
+
+\subsection{Hypotheses and Interventions}
+
+The pipeline treats the depth estimate as a hypothesis and runs the cheapest experiment that best separates the surviving hypotheses until one dominates (Fig.~\ref{fig:loop}). An emitter strobe costs one or two camera frames and a sidestep a few seconds, so the robot pays for light first and moves only when light cannot decide. Every hypothesis predicts what each experiment returns, from optics rather than from training data (Table~\ref{tab:hyp}). The mirror case has a closed-form signature: the reflected dot pattern is a handedness-flipped copy of the known pattern, and the emitter's specular highlight, triangulated by the two mono cameras, yields a virtual point source that fixes the mirror plane.
+
+\subsection{Experiment Selection and Provenance Costmap}
+
+The decision rule is classical active sequential hypothesis testing: with posterior $p$ over the five classes and experiment $e$ of cost $c_e$, the robot runs
+\begin{equation}
+e^{*} = \operatorname*{arg\,max}_{e} \;
+\frac{\mathbb{H}[p] - \mathbb{E}_{y_e}\!\big[\mathbb{H}[p \mid y_e]\big]}{c_e}
+\label{eq:rule}
+\end{equation}
+and stops when the leading class exceeds a threshold. Each costmap cell then carries the class and a provenance tag: \emph{measured} (LiDAR or emitter range), \emph{verified} (learned depth agreed with an experiment), or \emph{imagined} (no experiment could reach it).
+
+\section{Expected Outcomes and Success Criteria}
+
+The desired outcome is a TurtleBot4 that drives a lobby course with a mirror, a frameless glass door, a television playing video and a photorealistic poster, treating each correctly, where LiDAR-only, stereo-plus-LiDAR and learned-depth-only stacks each fail at a different station.
+
+\begin{itemize}
+\item \textbf{Low bar (minimum deliverable):} a capture pipeline that strobes the emitters on alternate frames and records synchronized mono pairs, stereo depth, RPLIDAR, odometry and bumper IR; a labelled dataset of the five classes plus a plain-wall control at 1--4~m, several angles and two lighting levels; an offline analysis of where stereo and a depth foundation model fail on it, and whether strobe signatures and sidestep parallax separate at least mirror, glass and picture. Deliverables: dataset, analysis and code.
+\item \textbf{Medium bar (target outcome):} the per-hypothesis physics models and the sequential test running online, choosing among strobe, sidestep and LiDAR by information per cost; the provenance costmap layer inside Nav2; a closed-loop pilot on three stations (mirror, glass door, poster) against the LiDAR-only baseline; an ablation of cost-aware versus random experiment choice.
+\item \textbf{High bar (stretch outcome):} the full five-class course in closed loop against three baselines; a second embodiment on a RealSense D435/D455 using its firmware emitter toggle~\cite{librealsense}; a sweep over the model under test (stereo, Depth Anything~3~\cite{da3}, VGGT) reporting which model is fooled by which class; detection power measured against range and ambient light; and the six-page RSS~2027 Stage-1 extended abstract due December~4, 2026.
+\end{itemize}
+
+\section{Risks and Mitigation}
+
+\textbf{Risk 1: per-frame emitter switching.} Per-frame alternation on the OAK-D Pro is not a firmware mode; Luxonis's supported route is an on-device script that toggles the driver at each start-of-frame, documented at 30~FPS (15~Hz on/off pairs) and shipped with its own checks for frame desynchronisation~\cite{luxalternate}. The flood LED's wavelength is not stated in the Luxonis hardware documentation. \emph{Mitigation:} a two-week hardware go/no-go (October~1--15) measures alternation latency and desynchronisation on the project's unit and confirms the wavelength with a spectrometer or a 940~nm filter. Emitter state is classified from image content (mean IR level, dot-pattern energy) rather than from frame metadata, because both Luxonis and RealSense users report one-frame shifts. If the OAK-D path fails, the fallback is a RealSense D435/D455, whose \texttt{RS2\_OPTION\_EMITTER\_ON\_OFF} alternates the projector in firmware, or a \$20 940~nm LED array driven from the Create~3. The offline dataset arm continues regardless of which emitter ships.
+
+\textbf{Risk 2: signature separability under real lighting.} A flood LED of a few hundred milliwatts is drowned by sunlight through an atrium window, and the screen-versus-picture distinction depends on the screen's brightness relative to the flash. \emph{Mitigation:} the sequential test is designed so that an experiment that cannot decide returns ``imagined'', which is a correct and useful output for the planner rather than a failure of the method; detection power is reported as a function of range and measured lux rather than as a single accuracy; and closed-loop claims are restricted to indoor corridors and lobbies with the lighting they actually have. RSS~2027 explicitly accepts negative results, so a clean measurement of where own-light experiments stop working is itself publishable.
+
+\section{Resources and Evaluation Plan}
+
+\subsection{Hardware}
+
+TurtleBot4 Standard: OAK-D Pro (940~nm laser dot projector, IR flood LED, two OV9282 global-shutter mono cameras with a 940~nm notch-pass filter, and an IR-blind RGB camera serving as an ambient-only reference), RPLIDAR~A1, iRobot Create~3 (seven IR bumper and four cliff sensors, raw intensities on \texttt{/ir\_intensity} and \texttt{/cliff\_intensity}), Raspberry~Pi~4. The LM3644 driver hardware-strobes the emitters to the left mono exposure~\cite{depthaicore}; the alternate-frame schedule runs as a DepthAI Script node on the camera and frame differencing on the Pi. No GPU is needed for the core method. Fallback: RealSense D435i with firmware emitter toggling.
+
+\subsection{Start-Up Plan Without the Robot}
+
+The first four weeks require no TurtleBot4, so work proceeds whether or not the course robots are set up. Before any robot time, the failure analysis will be validated on the real split of the 3D-Visual-Illusion dataset (72 scenes, 617 frames of pictures, murals and screens with stereo and LiDAR ground truth) and the Booster dataset of specular and transparent objects, and the physics models will be sanity-checked on Blender~\cite{blender} renders of indoor meshes with a co-located 940~nm spotlight and randomized mirror and glass materials. If the TurtleBot4s are unavailable, the same capture pipeline runs on a hand-carried OAK-D Pro and RPLIDAR, which still supports every offline result and the medium bar's separability claims.
+
+\subsection{External Software and Original Contributions}
+
+External components: the DepthAI SDK and Luxonis's \texttt{mono\_preview\_alternate\_pro.py} for emitter control (used as-is, extended to a coded schedule); Nav2, unchanged, plus one costmap-layer plugin written for this project; Depth Anything~3 and VGGT public weights, run off-board, only as models under test; RAFT-Stereo~\cite{raftstereo} or the OAK's on-device stereo as the classical depth channel; and TOPGN-style LiDAR-intensity glass detection re-implemented as a baseline. Original contributions are the hypothesis models, the strobe-differencing and highlight-triangulation measurements, the sequential test, the provenance layer, the dataset and the evaluation.
+
+\subsection{Evaluation Protocol}
+
+Four measurements, in order of the bars: (1)~\emph{separability}: five-class confusion matrix and per-class AUROC on the campus dataset at 1--4~m, several viewing angles and two lighting levels, against three baselines (the depth model's own confidence, LiDAR intensity, and a single-image flash/no-flash glass mask); (2)~\emph{experiment efficiency}: number and total cost of experiments per decision and time-to-decision, cost-aware versus random choice; (3)~\emph{closed loop}: collisions, false stops, false-obstacle and false-free-space costmap area, and detour length across the course against Nav2 LiDAR-only, stereo-plus-LiDAR and learned-depth-only stacks, ten runs per configuration; (4)~\emph{generality}: the same protocol on the RealSense embodiment, and the separability table repeated with stereo, Depth Anything~3 and VGGT as the model under test.
+
+\section{Relation to Ongoing Research}
+
+This project is a new direction, not an extension of work begun before the course. The author's ongoing research is VLM-grounded task and motion planning with active viewpoint selection, and real-to-sim scene reconstruction; this project uses no vision-language model, task planner or simulation-model building, its actions are sensor-level interventions (light, a small motion, contact) rather than viewpoints chosen for a task, and its output is a map with provenance rather than a plan. The shared ancestor is the general idea that a robot can act to perceive better, which is the field of active perception itself. This separation will be confirmed with the instructor before the mid-semester check-in, as the guidelines ask, and the instructor will be notified if the scope changes.
+
+\section{Timeline}
+
+The fall 2026 plan is given in Appendix~\ref{app:timeline} (Fig.~\ref{fig:timeline}): the October~15 hardware go/no-go decides the emitter path, and the semester funnels into the RSS~2027 Stage-1 abstract due December~4.
+
+\begin{thebibliography}{99}
+\footnotesize\raggedright
+\setlength{\itemsep}{0pt}
+\bibitem{yao2025} C.~Yao, Z.~Liu, J.~Zeng, L.~Yu, Y.~Wu, Y.~Jia. 3D Visual Illusion Depth Estimation. \emph{NeurIPS 2025}. \href{https://arxiv.org/abs/2505.13061}{arXiv:2505.13061}.
+\bibitem{bajcsy2018} R.~Bajcsy, Y.~Aloimonos, J.~K.~Tsotsos. Revisiting Active Perception. \emph{Autonomous Robots} 42, 177--196, 2018. \href{https://arxiv.org/abs/1603.02729}{arXiv:1603.02729}.
+\bibitem{yan2025} T.~Yan et al. Glass Surface Detection: Leveraging Reflection Dynamics in Flash/No-flash Imagery. arXiv, 2025. \href{https://arxiv.org/abs/2511.16887}{arXiv:2511.16887}.
+\bibitem{hopkins2025} Hopkins, Murali, Kumar, Taylor. Real-Time Glass Detection and Reprojection using Sensor Fusion Onboard Aerial Robots. arXiv, 2025. \href{https://arxiv.org/abs/2510.06518}{arXiv:2510.06518}.
+\bibitem{atanasov2013} N.~Atanasov, B.~Sankaran, J.~Le~Ny, T.~Koletschka, G.~J.~Pappas, K.~Daniilidis. Hypothesis Testing Framework for Active Object Detection. \emph{ICRA 2013}.
+\bibitem{pushparaju2026} N.~Pushparaju, V.~Mattam, A.~Arab. Bootstrap Perception Under Hardware Depth Failure for Indoor Robot Navigation. arXiv, 2026. \href{https://arxiv.org/abs/2603.28890}{arXiv:2603.28890}.
+\bibitem{weerakoon2024} K.~Weerakoon, A.~J.~Sathyamoorthy, M.~Elnoor, A.~Zore, D.~Manocha. TOPGN: Real-time Transparent Obstacle Detection using LiDAR Point Cloud Intensity for Autonomous Robot Navigation. arXiv, 2024. \href{https://arxiv.org/abs/2408.05608}{arXiv:2408.05608}.
+\bibitem{damodaran2023} D.~Damodaran, S.~Mozaffari, S.~Alirezaee, M.~J.~Ahamed. Experimental Analysis of the Behavior of Mirror-like Objects in LiDAR-Based Robot Navigation. \emph{Applied Sciences} 13(5), 2908, 2023. \href{https://doi.org/10.3390/app13052908}{doi:10.3390/app13052908}.
+\bibitem{naghshvar2013} M.~Naghshvar, T.~Javidi. Active Sequential Hypothesis Testing. \emph{Annals of Statistics} 41(6), 2703--2738, 2013.
+\bibitem{tb4manual} Clearpath Robotics. TurtleBot~4 User Manual. \href{https://turtlebot.github.io/turtlebot4-user-manual/overview/features.html}{turtlebot.github.io}, accessed Sept.~2026.
+\bibitem{oakdpro} Luxonis. OAK-D Pro hardware documentation. \href{https://docs.luxonis.com/hardware/products/OAK-D%20Pro}{docs.luxonis.com}, accessed Sept.~2026.
+\bibitem{create3ros} iRobot Education. Create\textregistered~3 Docs: ROS~2 Interface. \href{https://iroboteducation.github.io/create3_docs/api/ros2/}{iroboteducation.github.io}, accessed Sept.~2026.
+\bibitem{nav2} S.~Macenski, F.~Mart\'in, R.~White, J.~Gin\'es Clavero. The Marathon~2: A Navigation System. \emph{IROS 2020}. \href{https://arxiv.org/abs/2003.00368}{arXiv:2003.00368}.
+\bibitem{booster2024} P.~Zama Ramirez, A.~Costanzino, F.~Tosi, M.~Poggi, S.~Salti, S.~Mattoccia, L.~Di~Stefano. Booster: A Benchmark for Depth from Images of Specular and Transparent Surfaces. \emph{IEEE TPAMI}, 2024. \href{https://arxiv.org/abs/2301.08245}{arXiv:2301.08245}.
+\bibitem{costanzino2023} A.~Costanzino, P.~Zama Ramirez, M.~Poggi, F.~Tosi, S.~Mattoccia, L.~Di~Stefano. Learning Depth Estimation for Transparent and Mirror Surfaces. \emph{ICCV 2023}. \href{https://arxiv.org/abs/2307.15052}{arXiv:2307.15052}.
+\bibitem{dav2} L.~Yang, B.~Kang, Z.~Huang, Z.~Zhao, X.~Xu, J.~Feng, H.~Zhao. Depth Anything~V2. \emph{NeurIPS 2024}. \href{https://arxiv.org/abs/2406.09414}{arXiv:2406.09414}.
+\bibitem{dust3r} S.~Wang, V.~Leroy, Y.~Cabon, B.~Chidlovskii, J.~Revaud. DUSt3R: Geometric 3D Vision Made Easy. \emph{CVPR 2024}. \href{https://arxiv.org/abs/2312.14132}{arXiv:2312.14132}.
+\bibitem{vggt} J.~Wang, M.~Chen, N.~Karaev, A.~Vedaldi, C.~Rupprecht, D.~Novotny. VGGT: Visual Geometry Grounded Transformer. \emph{CVPR 2025}. \href{https://arxiv.org/abs/2503.11651}{arXiv:2503.11651}.
+\bibitem{librealsense} Intel RealSense. \texttt{librealsense}, \texttt{rs\_option.h} (\texttt{RS2\_OPTION\_EMITTER\_ON\_OFF}). \href{https://github.com/IntelRealSense/librealsense/blob/master/include/librealsense2/h/rs_option.h}{github.com/IntelRealSense/librealsense}, accessed Sept.~2026.
+\bibitem{da3} H.~Lin, S.~Chen, J.~Liew, D.~Y.~Chen, Z.~Li, G.~Shi, J.~Feng, B.~Kang. Depth Anything~3: Recovering the Visual Space from Any Views. arXiv, 2025. \href{https://arxiv.org/abs/2511.10647}{arXiv:2511.10647}.
+\bibitem{luxalternate} Luxonis. DepthAI example \texttt{mono\_preview\_alternate\_pro.py}: alternate between dot projector and illumination LED. \href{https://docs.luxonis.com/software/depthai/examples/mono_preview_alternate_pro/}{docs.luxonis.com}, accessed Sept.~2026.
+\bibitem{depthaicore} Luxonis. DepthAI core API, \texttt{DeviceBase.hpp} (IR driver and STROBE notes). \href{https://github.com/luxonis/depthai-core/blob/main/include/depthai/device/DeviceBase.hpp}{github.com/luxonis/depthai-core}, accessed Sept.~2026.
+\bibitem{blender} Blender Foundation. Blender: 3D modelling and rendering package. \href{https://www.blender.org/}{blender.org}.
+\bibitem{raftstereo} L.~Lipson, Z.~Teed, J.~Deng. RAFT-Stereo: Multilevel Recurrent Field Transforms for Stereo Matching. \emph{3DV 2021}. \href{https://arxiv.org/abs/2109.07547}{arXiv:2109.07547}.
+\end{thebibliography}
+
+\appendix
+\section{Project Timeline}
+\label{app:timeline}
+
+\begin{figure}[H]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}[x=0.7mm, y=6.5mm, font=\scriptsize]
+  % x: days since Oct 1, 2026 (0 = Oct 1, 64 = Dec 4)
+  \foreach \d/\t in {0/Oct 1, 14/Oct 15, 28/Oct 29, 42/Nov 12} {
+    \draw[black!15] (\d,0.55) -- (\d,-5.55);
+    \node[above] at (\d,0.55) {\t};
+  }
+  \draw[black!70, dashed] (64,0.55) -- (64,-5.55);
+  \node[above, font=\scriptsize\bfseries] at (64,0.55) {Dec 4};
+  \draw[black!70] (0,0.55) -- (64,0.55);
+  % rows
+  \node[left] at (-3,0) {Proposal due};
+  \node[diamond, fill=black!70, inner sep=1.4pt] at (0,0) {};
+  \node[right] at (2,0) {Oct 1};
+
+  \node[left] at (-3,-1) {Hardware go/no-go};
+  \draw[rounded corners=2pt, fill=black!12, draw=black!70] (0,-0.72) rectangle (14,-1.28);
+  \node[right] at (16,-1) {Oct 1 to Oct 15};
+
+  \node[left] at (-3,-2) {Physics models + dataset v0};
+  \draw[rounded corners=2pt, fill=black!12, draw=black!70] (14,-1.72) rectangle (37,-2.28);
+  \node[right] at (39,-2) {Oct 15 to Nov 7};
+
+  \node[left] at (-3,-3) {Sequential test + Nav2 pilot};
+  \draw[rounded corners=2pt, fill=black!12, draw=black!70] (37,-2.72) rectangle (58,-3.28);
+  \node[right] at (60,-3) {Nov 7 to Nov 28};
+
+  \node[left] at (-3,-4) {Write Stage-1 abstract};
+  \draw[rounded corners=2pt, fill=black!12, draw=black!70] (51,-3.72) rectangle (64,-4.28);
+  \node[right] at (66,-4) {Nov 21 to Dec 4};
+
+  \node[left, font=\scriptsize\bfseries] at (-3,-5) {RSS 2027 Stage-1 deadline};
+  \node[diamond, fill=black!70, inner sep=1.4pt] at (64,-5) {};
+  \node[right, font=\scriptsize\bfseries] at (66,-5) {Dec 4};
+\end{tikzpicture}}
+\caption{Fall 2026 plan: five work packages and two milestones. The semester funnels into the RSS Stage-1 abstract; course mid-term and final dates are to be confirmed against the syllabus.}
+\label{fig:timeline}
+\end{figure}
+
+The hardware go/no-go on October~15 decides the emitter path; the course final report and demo (mid-December) reuse the Stage-1 abstract and the pilot trials. After December~4, RSS~2027 continues with Stage-1 decisions on February~5, an Extension Charter on February~26 and the eight-page final paper on April~16, 2027, when the high-bar experiments run.
+
+\end{document}
