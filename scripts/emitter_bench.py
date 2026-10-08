@@ -20,7 +20,9 @@ from interventional_perception.emitter import alternation_report, strobe_respons
 MODES = ("pattern", "flood")
 
 
-def capture_realsense(n_frames: int, width: int, height: int, fps: int) -> dict[str, np.ndarray]:
+def capture_realsense(
+    n_frames: int, width: int, height: int, fps: int, exposure_us: int | None = None, gain: int = 16
+) -> dict[str, np.ndarray]:
     import pyrealsense2 as rs
 
     cfg = rs.config()
@@ -48,19 +50,28 @@ def capture_realsense(n_frames: int, width: int, height: int, fps: int) -> dict[
     profile = pipe.start(cfg)
     try:
         pipe.wait_for_frames()
-        profile.get_device().first_depth_sensor().set_option(rs.option.emitter_on_off, 1)
+        live = profile.get_device().first_depth_sensor()
+        # Exposure is always set explicitly so that a run does not inherit the previous one's,
+        # and before the toggle: with the toggle on, the D435i refused an exposure change.
+        live.set_option(rs.option.enable_auto_exposure, 1 if exposure_us is None else 0)
+        if exposure_us is not None:
+            live.set_option(rs.option.exposure, exposure_us)
+            live.set_option(rs.option.gain, gain)
+        live.set_option(rs.option.emitter_on_off, 1)
 
         for _ in range(fps):  # let exposure settle
             pipe.wait_for_frames()
 
         laser_mode = rs.frame_metadata_value.frame_laser_power_mode
-        frames, stamps, numbers, reported = [], [], [], []
+        actual_exposure = rs.frame_metadata_value.actual_exposure
+        frames, stamps, numbers, reported, exposures = [], [], [], [], []
         for _ in range(n_frames):
             ir = pipe.wait_for_frames().get_infrared_frame(1)
             frames.append(np.asanyarray(ir.get_data()).copy())
             stamps.append(ir.get_timestamp() / 1000.0)
             numbers.append(ir.get_frame_number())
             reported.append(ir.get_frame_metadata(laser_mode) if ir.supports_frame_metadata(laser_mode) else -1)
+            exposures.append(ir.get_frame_metadata(actual_exposure) if ir.supports_frame_metadata(actual_exposure) else -1)
     finally:
         pipe.stop()
     return {
@@ -68,6 +79,7 @@ def capture_realsense(n_frames: int, width: int, height: int, fps: int) -> dict[
         "timestamps_s": np.array(stamps),
         "frame_numbers": np.array(numbers),
         "reported_on": np.array(reported),
+        "exposure_us": np.array(exposures),
     }
 
 
@@ -78,6 +90,8 @@ def report(path: Path, mode: str) -> None:
     r = alternation_report(values, rec["timestamps_s"], reported)
     print(f"{path.name}  [{mode}]")
     print(f"  saturated_pixels   {(rec['frames'] == 255).mean():.1%}")
+    if "exposure_us" in rec:
+        print(f"  exposure_us        {rec['exposure_us'].min()}-{rec['exposure_us'].max()}")
     for name in r.__dataclass_fields__:
         value = getattr(r, name)
         print(f"  {name:18s} {value:.4g}" if isinstance(value, float) else f"  {name:18s} {value}")
@@ -92,6 +106,8 @@ def main() -> None:
     cap.add_argument("--width", type=int, default=848)
     cap.add_argument("--height", type=int, default=480)
     cap.add_argument("--fps", type=int, default=30)
+    cap.add_argument("--exposure", type=int, default=None, help="manual exposure in microseconds (default: auto)")
+    cap.add_argument("--gain", type=int, default=16)
     cap.add_argument("--label", default="realsense")
     cap.add_argument("--out", type=Path, default=Path("data/bench"))
     rep = sub.add_parser("report")
@@ -100,7 +116,7 @@ def main() -> None:
     args = ap.parse_args()
 
     if args.cmd == "capture":
-        rec = capture_realsense(args.frames, args.width, args.height, args.fps)
+        rec = capture_realsense(args.frames, args.width, args.height, args.fps, args.exposure, args.gain)
         args.out.mkdir(parents=True, exist_ok=True)
         path = args.out / f"{args.label}_{time.strftime('%Y%m%d_%H%M%S')}.npz"
         np.savez_compressed(path, **rec)
