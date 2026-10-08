@@ -15,9 +15,9 @@ from pathlib import Path
 
 import numpy as np
 
-from interventional_perception.emitter import alternation_report, dot_energy, mean_level
+from interventional_perception.emitter import alternation_report, strobe_response
 
-FEATURES = {"pattern": dot_energy, "flood": mean_level}
+MODES = ("pattern", "flood")
 
 
 def capture_realsense(n_frames: int, width: int, height: int, fps: int) -> dict[str, np.ndarray]:
@@ -60,10 +60,11 @@ def capture_realsense(n_frames: int, width: int, height: int, fps: int) -> dict[
 
 def report(path: Path, mode: str) -> None:
     rec = np.load(path)
-    values = np.array([FEATURES[mode](f) for f in rec["frames"]])
+    values = strobe_response(rec["frames"], mode)
     reported = rec["reported_on"] if "reported_on" in rec and (rec["reported_on"] >= 0).all() else None
     r = alternation_report(values, rec["timestamps_s"], reported)
     print(f"{path.name}  [{mode}]")
+    print(f"  saturated_pixels   {(rec['frames'] == 255).mean():.1%}")
     for name in r.__dataclass_fields__:
         value = getattr(r, name)
         print(f"  {name:18s} {value:.4g}" if isinstance(value, float) else f"  {name:18s} {value}")
@@ -82,7 +83,7 @@ def main() -> None:
     cap.add_argument("--out", type=Path, default=Path("data/bench"))
     rep = sub.add_parser("report")
     rep.add_argument("path", type=Path)
-    rep.add_argument("--mode", choices=list(FEATURES), default="pattern")
+    rep.add_argument("--mode", choices=MODES, default="pattern")
     args = ap.parse_args()
 
     if args.cmd == "capture":

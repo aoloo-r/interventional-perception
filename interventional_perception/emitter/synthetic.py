@@ -43,6 +43,7 @@ def strobed_sequence(
     drop_at: tuple[int, ...] = (),      # frames lost in transport
     metadata_lag: int = 0,              # reported state trails the actual one by this many frames
     strength: float = 1.0,              # 0 = emitter never fires
+    drift: float = 0.0,                 # fractional change in scene brightness over the sequence
     noise: float = 2.0,
     seed: int = 0,
 ) -> Sequence:
@@ -59,7 +60,7 @@ def strobed_sequence(
 
     frames = np.empty((total, *shape), np.uint8)
     for t in range(total):
-        img = scene.copy()
+        img = scene * (1 + drift * t / total)
         if actual[t]:
             img = img + dots if mode == "pattern" else img * (1 + 0.6 * strength)
         frames[t] = np.clip(img + rng.normal(0, noise, shape), 0, 255)

@@ -1,10 +1,14 @@
 """Emitter state from image content, and alternation statistics for a strobed sequence.
 
 Emitter state is never read from frame metadata: one-frame shifts between the reported and the
-actual state are documented on both Luxonis and RealSense. Each frame is reduced to one scalar
-(``dot_energy`` for a pattern strobe, ``mean_level`` for a flood strobe) and the sequence is split
-into on/off by a two-class threshold, so the decision is relative to the scene in view rather than
-to an absolute brightness.
+actual state are documented on both Luxonis and RealSense. Each frame is instead compared with the
+mean of its two neighbours in time (a second temporal difference): under alternation that is
++step for an on frame and -step for an off frame, while the static scene and any steady change
+(motion, exposure drift) cancel. The first D435i capture showed why per-frame features are not
+enough: a person moving in view changed them more than the projector did.
+
+A frame inside a run of three or more equal states has a response near zero and is ambiguous;
+such runs lower ``dprime`` rather than being silently assigned a state.
 """
 
 from __future__ import annotations
@@ -12,11 +16,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
-
-
-def mean_level(frame: np.ndarray) -> float:
-    """Mean intensity; rises when a flood emitter is on."""
-    return float(np.asarray(frame, float).mean())
 
 
 def _box_mean(img: np.ndarray, k: int) -> np.ndarray:
@@ -28,15 +27,31 @@ def _box_mean(img: np.ndarray, k: int) -> np.ndarray:
     return (c[k:k + h, k:k + w] - c[:h, k:k + w] - c[k:k + h, :w] + c[:h, :w]) / (k * k)
 
 
-def dot_energy(frame: np.ndarray, window: int = 9, top_fraction: float = 0.01) -> float:
-    """Mean of the brightest local-contrast residuals; rises when a dot projector is on.
+def _sparse_asymmetry(x: np.ndarray, top_fraction: float) -> float:
+    """Brightest tail plus darkest tail: projected dots are one-signed, moving edges are not."""
+    x = x.ravel()
+    n = max(1, int(top_fraction * x.size))
+    return float(np.partition(x, -n)[-n:].mean() + np.partition(x, n)[:n].mean())
 
-    Scene texture also contributes, but equally to on and off frames of the same view.
+
+def strobe_response(frames: np.ndarray, mode: str = "pattern", window: int = 9, top_fraction: float = 0.01) -> np.ndarray:
+    """Signed per-frame response of an ``(n, h, w)`` strobed sequence; positive means emitter on.
+
+    ``pattern`` (dot projector): sparse one-signed energy of the spatially high-passed difference.
+    ``flood``: mean of the difference.
     """
-    img = np.asarray(frame, float)
-    resid = (img - _box_mean(img, window)).ravel()
-    n = max(1, int(top_fraction * resid.size))
-    return float(np.partition(resid, -n)[-n:].mean())
+    if mode not in ("pattern", "flood"):
+        raise ValueError(f"unknown mode {mode!r}")
+    n = len(frames)
+    if n < 2:
+        return np.zeros(n)
+    out = np.empty(n)
+    for t in range(n):
+        before = frames[t - 1] if t > 0 else frames[t + 1]
+        after = frames[t + 1] if t < n - 1 else frames[t - 1]
+        d = frames[t].astype(float) - (before.astype(float) + after) / 2
+        out[t] = d.mean() if mode == "flood" else _sparse_asymmetry(d - _box_mean(d, window), top_fraction)
+    return out
 
 
 @dataclass(frozen=True)
@@ -47,7 +62,7 @@ class Split:
 
 
 def split_on_off(values: np.ndarray) -> Split:
-    """Two-class (Otsu) split of a per-frame feature. Low ``dprime`` means nothing toggled."""
+    """Two-class (Otsu) split of a per-frame response. Low ``dprime`` means nothing toggled."""
     v = np.asarray(values, float)
     cuts = np.unique(v)
     if cuts.size < 2:
@@ -71,7 +86,8 @@ class AlternationReport:
     n_frames: int
     dprime: float
     slips: int                    # consecutive frames in the same state
-    slip_rate: float              # slips / (n_frames - 1)
+    emitter_slips: int | None     # slips not explained by a dropped frame; None without timestamps
+    slip_rate: float              # emitter slips (all slips without timestamps) / (n_frames - 1)
     usable_pairs: int             # adjacent on/off frame pairs
     dropped_frames: int | None    # from timestamp gaps; None without timestamps
     pair_rate_hz: float | None
@@ -88,7 +104,7 @@ def alternation_report(
     reported_on: np.ndarray | None = None,
     max_lag: int = 3,
 ) -> AlternationReport:
-    """Alternation statistics for per-frame feature ``values`` from a strobed capture.
+    """Alternation statistics for the ``strobe_response`` ``values`` of a strobed capture.
 
     ``reported_on`` is the emitter state claimed by frame metadata (or commanded); it is used only
     to measure how far that claim is from the image content.
@@ -98,11 +114,14 @@ def alternation_report(
     same = on[1:] == on[:-1]
     slips = int(same.sum())
 
-    dropped = rate = None
+    dropped = rate = emitter_slips = None
     if timestamps_s is not None and n > 1:
         dt = np.diff(np.asarray(timestamps_s, float))
         period = float(np.median(dt))
-        dropped = int((np.round(dt / period) - 1).clip(min=0).sum())
+        missing = (np.round(dt / period) - 1).clip(min=0).astype(int)
+        dropped = int(missing.sum())
+        # across a gap of k missing frames the state should repeat when k is odd
+        emitter_slips = int((same != (missing % 2 == 1)).sum())
         duration = float(dt.sum())
         rate = (n - 1 - slips) / 2 / duration if duration > 0 else None
 
@@ -121,7 +140,8 @@ def alternation_report(
         n_frames=n,
         dprime=split.dprime,
         slips=slips,
-        slip_rate=slips / (n - 1) if n > 1 else 0.0,
+        emitter_slips=emitter_slips,
+        slip_rate=(slips if emitter_slips is None else emitter_slips) / (n - 1) if n > 1 else 0.0,
         usable_pairs=int(n - 1 - slips) if n > 1 else 0,
         dropped_frames=dropped,
         pair_rate_hz=rate,
