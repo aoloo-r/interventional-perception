@@ -66,7 +66,7 @@ REALSENSE = Platform(
     name="realsense",
     description="Any base or arm carrying an Intel RealSense D435/D455 (firmware emitter toggle)",
     costs={
-        Experiment.PATTERN_STROBE: 0.07,   # RS2_OPTION_EMITTER_ON_OFF
+        Experiment.PATTERN_STROBE: 0.07,   # RS2_OPTION_EMITTER_ON_OFF; measured 15 pairs/s on a D435i
         Experiment.LATERAL_MOTION: 4.0,
     },
     notes="No flood LED; add range/contact experiments if the host robot has them.",

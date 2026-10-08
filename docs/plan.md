@@ -6,6 +6,13 @@
       `mono_preview_alternate_pro.py`; measure alternation latency and desync rate at 30 FPS;
       verify emitter state from image content; confirm flood-LED wavelength (spectrometer or
       940 nm filter). Decision: OAK-D path vs RealSense vs LED array.
+  - **RealSense D435i: GO (Oct 8).** Firmware toggle (`emitter_on_off`), 848x480 at 30 FPS, fw
+    5.15.1.55. 0 emitter slips in 13,200 frames over six captures (longest 5,400 frames / 3 min),
+    15 on/off pairs per second, state read from image content. Frame metadata was wrong on every
+    frame of one run and right on every frame of the others, so it is not used.
+    Open: dot visibility vs range and ambient light (bright white walls clip before far dots
+    become visible); the D435i has no flood LED.
+  - **OAK-D Pro: not yet tested** (Script-node toggle, flood LED wavelength).
 - [ ] **Failure analysis.** Download 3D-Visual-Illusion (real split, 72 scenes / 617 frames) and
       Booster. Run OAK on-device stereo / RAFT-Stereo, Depth Anything 3, VGGT; report bad2 per
       surface class.
