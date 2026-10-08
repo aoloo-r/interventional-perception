@@ -1,8 +1,13 @@
 # Interventional Perception
 
-A low-cost mobile robot (TurtleBot4) that determines what a surface is — real geometry, flat picture,
-video screen, planar mirror or glass pane — by running small physical experiments with its own IR
-emitters, motion and contact, and writes the verified class and its provenance into the Nav2 costmap.
+A platform-agnostic perception method: a robot determines what a surface is — real geometry,
+flat picture, video screen, planar mirror or glass pane — by running small physical experiments
+with its own active illumination, motion and contact, and writes the verified class and its
+provenance into its costmap.
+
+Any robot with a per-frame-switchable emitter (structured light or flood) or a small lateral motion
+can run it. The first embodiment is a TurtleBot4 (OAK-D Pro, RPLIDAR, Create 3); a RealSense-equipped
+robot is the second.
 
 Robot Perception course project, Fall 2026 · Binghamton University · target: RSS 2027.
 
@@ -16,11 +21,12 @@ Robot Perception course project, Fall 2026 · Binghamton University · target: R
 
 ```
 interventional_perception/   core Python package (numpy only)
-  hypotheses.py              surface classes, experiments, provenance, cost table
+  hypotheses.py              surface classes, platform-independent experiments, provenance
+  platforms.py               robot profiles: capabilities + costs (turtlebot4, handheld_oakd, realsense)
   sequential_test.py         cost-aware active sequential hypothesis test
   datasets/                  loaders: 3D-Visual-Illusion, Booster, campus captures
   emitter/                   OAK-D Pro / RealSense emitter alternation + state classification
-ros2/                        Nav2 provenance costmap layer (Phase 2)
+ros2/                        ROS 2 drivers + Nav2 provenance costmap layer (Phase 2)
 scripts/                     capture and analysis entry points
 tests/                       pytest
 data/                        git-ignored: datasets, captures, bags

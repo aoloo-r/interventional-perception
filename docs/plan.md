@@ -17,9 +17,9 @@
 - [ ] **Offline separability** (low bar): confusion matrix + per-class AUROC vs baselines
       (depth-model confidence, LiDAR intensity, flash/no-flash glass mask).
 
-## Phase 2 — Nov 7 → Dec 4 (TurtleBot4)
+## Phase 2 — Nov 7 → Dec 4 (first embodiment: TurtleBot4)
 
-- [ ] Sequential test online (strobe / sidestep / LiDAR), cost model from measured timings.
+- [ ] Sequential test online (pattern / flood strobe, lateral motion, range scan), cost model from measured timings.
 - [ ] Nav2 provenance costmap layer plugin (`ros2/`).
 - [ ] 3-station closed-loop pilot vs LiDAR-only; ablation cost-aware vs random.
 - [ ] RSS 2027 Stage-1 extended abstract (6 pages) — **due Dec 4**.
@@ -27,13 +27,13 @@
 ## Spring 2027 — high bar
 
 - [ ] Full 5-class lobby course vs LiDAR-only, stereo+LiDAR, learned-depth-only (10 runs each).
-- [ ] RealSense D435/D455 embodiment.
+- [ ] Second embodiment (RealSense D435/D455 on a different robot) to show transfer.
 - [ ] Model-under-test sweep (stereo, Depth Anything 3, VGGT); detection power vs range and lux.
 - [ ] RSS key dates: Stage-1 decisions Feb 5, Extension Charter Feb 26, final paper Apr 16.
 
 ## Predicted signatures
 
-| Hypothesis | Dot projector strobed | Flood LED strobed | 10–20 cm sidestep | RPLIDAR |
+| Hypothesis | Pattern strobe | Flood strobe | Lateral motion (10–20 cm) | Range scan |
 |---|---|---|---|---|
 | Real geometry | dots land at stereo depth | inverse-square falloff at that depth | parallax matches depth | range matches |
 | Flat picture | dots on one plane | uniform falloff, no relief shading | pure homography | range is the plane |

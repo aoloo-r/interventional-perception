@@ -1,4 +1,4 @@
-"""Surface hypotheses and the interventions that can discriminate them."""
+"""Surface hypotheses, platform-independent interventions, and provenance tags."""
 
 from __future__ import annotations
 
@@ -14,26 +14,19 @@ class Surface(str, Enum):
 
 
 class Experiment(str, Enum):
-    DOT_STROBE = "dot_strobe"      # OAK-D Pro laser dot projector, alternate frames
-    FLOOD_STROBE = "flood_strobe"  # OAK-D Pro IR flood LED, alternate frames
-    SIDESTEP = "sidestep"          # 10-20 cm lateral motion for parallax
-    LIDAR = "lidar"                # RPLIDAR range/intensity at the hypothesised surface
-    BUMP = "bump"                  # Create 3 bumper IR at contact range
+    """Interventions described by what they do, not by which device does them."""
+
+    PATTERN_STROBE = "pattern_strobe"  # structured-light projector toggled on alternate frames
+    FLOOD_STROBE = "flood_strobe"      # active flood illumination toggled on alternate frames
+    LATERAL_MOTION = "lateral_motion"  # small base/arm/camera translation for parallax
+    RANGE_SCAN = "range_scan"          # LiDAR / ToF return at the hypothesised surface
+    CONTACT = "contact"                # bumper, force or touch sensing at contact range
 
 
 class Provenance(str, Enum):
-    MEASURED = "measured"   # direct LiDAR or emitter range
+    MEASURED = "measured"   # direct range or emitter measurement
     VERIFIED = "verified"   # learned depth agreed with an experiment
     IMAGINED = "imagined"   # no experiment could reach it
 
 
 SURFACES: list[Surface] = list(Surface)
-
-# Placeholder costs (seconds of robot time). Replace with measured timings in Phase 2.
-DEFAULT_COSTS: dict[Experiment, float] = {
-    Experiment.DOT_STROBE: 0.07,    # ~2 frames at 30 FPS
-    Experiment.FLOOD_STROBE: 0.07,
-    Experiment.LIDAR: 0.15,
-    Experiment.SIDESTEP: 4.0,
-    Experiment.BUMP: 15.0,
-}
