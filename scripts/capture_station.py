@@ -4,6 +4,10 @@
 
 Writes one file per exposure under data/campus_v0/<surface>/ (git-ignored). Two exposures are
 taken because the projected dots need a long one and the emitter's own reflection a short one.
+
+With --approach SECONDS the camera is rolled slowly toward the surface while recording, once per
+exposure (the script waits for Enter before each pass); distance then comes from the depth of the
+opaque surround, frame by frame, so --distance is only the starting distance.
 Surfaces: real, picture, screen, mirror, glass, wall (plain-wall control).
 """
 
@@ -22,7 +26,7 @@ SURFACES = ("real", "picture", "screen", "mirror", "glass", "wall")
 EXPOSURES_US = (None, 1000)   # None = auto
 
 
-def capture(exposure_us: int | None, n_frames: int, width: int, height: int, fps: int) -> dict:
+def capture(exposure_us: int | None, n_frames: int, width: int, height: int, fps: int, color_stride: int = 1) -> dict:
     import pyrealsense2 as rs
 
     devices = rs.context().query_devices()
@@ -58,13 +62,14 @@ def capture(exposure_us: int | None, n_frames: int, width: int, height: int, fps
         baseline = abs(ir.get_extrinsics_to(profile.get_stream(rs.stream.infrared, 2)).translation[0])
         actual = rs.frame_metadata_value.actual_exposure
         left, right, depth, color, stamps, exposures = [], [], [], [], [], []
-        for _ in range(n_frames):
+        for i in range(n_frames):
             f = pipe.wait_for_frames()
             l = f.get_infrared_frame(1)
             left.append(np.asanyarray(l.get_data()).copy())
             right.append(np.asanyarray(f.get_infrared_frame(2).get_data()).copy())
             depth.append(np.asanyarray(f.get_depth_frame().get_data()).copy())
-            color.append(np.asanyarray(f.get_color_frame().get_data()).copy())
+            if i % color_stride == 0:
+                color.append(np.asanyarray(f.get_color_frame().get_data()).copy())
             stamps.append(l.get_timestamp() / 1000.0)
             exposures.append(l.get_frame_metadata(actual) if l.supports_frame_metadata(actual) else -1)
     finally:
@@ -74,7 +79,7 @@ def capture(exposure_us: int | None, n_frames: int, width: int, height: int, fps
     split = split_on_off(strobe_response(left))
     return {
         "left": left, "right": np.stack(right), "depth": np.stack(depth), "color": np.stack(color),
-        "emitter_on": split.on, "timestamps_s": np.array(stamps), "exposure_us": np.array(exposures),
+        "color_stride": color_stride, "emitter_on": split.on, "timestamps_s": np.array(stamps), "exposure_us": np.array(exposures),
         "fx": k.fx, "fy": k.fy, "ppx": k.ppx, "ppy": k.ppy, "baseline_m": baseline,
         "depth_scale": live.get_depth_scale(), "dprime": split.dprime,
         "camera": f"{dev.get_info(rs.camera_info.name)} fw {dev.get_info(rs.camera_info.firmware_version)}",
@@ -89,15 +94,22 @@ def main() -> None:
     ap.add_argument("--lighting", default="bright", help="e.g. bright, dim")
     ap.add_argument("--note", default="")
     ap.add_argument("--frames", type=int, default=40)
+    ap.add_argument("--approach", type=float, default=0.0, metavar="SECONDS",
+                    help="record this long per exposure while the camera is rolled toward the surface")
     ap.add_argument("--out", type=Path, default=Path("data/campus_v0"))
     args = ap.parse_args()
 
     folder = args.out / args.surface
     folder.mkdir(parents=True, exist_ok=True)
     stem = f"{args.surface}_d{args.distance:.2f}_a{args.angle:+.0f}_{args.lighting}_{time.strftime('%Y%m%d_%H%M%S')}"
+    moving = args.approach > 0
+    stem += "_approach" if moving else ""
     for exposure in EXPOSURES_US:
-        rec = capture(exposure, args.frames, 848, 480, 30)
-        meta = {k: getattr(args, k) for k in ("surface", "distance", "angle", "lighting", "note")}
+        if moving:
+            input(f"back at the start for the {'auto' if exposure is None else exposure} exposure pass? press Enter, then roll in ")
+        n = int(args.approach * 30) if moving else args.frames
+        rec = capture(exposure, n, 848, 480, 30, color_stride=6 if moving else 1)
+        meta = {k: getattr(args, k) for k in ("surface", "distance", "angle", "lighting", "note", "approach")}
         meta["exposure_setting"] = "auto" if exposure is None else exposure
         path = folder / f"{stem}_{meta['exposure_setting']}.npz"
         np.savez_compressed(path, meta=json.dumps(meta), **rec)
