@@ -76,7 +76,9 @@ def capture(exposure_us: int | None, n_frames: int, width: int, height: int, fps
         pipe.stop()
 
     left = np.stack(left)
-    split = split_on_off(strobe_response(left))
+    # far, dim scenes at the short exposure show too few dots for the pattern response, but the
+    # mean still steps; keep whichever separates the two states better
+    split = max((split_on_off(strobe_response(left, mode)) for mode in ("pattern", "flood")), key=lambda s: s.dprime)
     return {
         "left": left, "right": np.stack(right), "depth": np.stack(depth), "color": np.stack(color),
         "color_stride": color_stride, "emitter_on": split.on, "timestamps_s": np.array(stamps), "exposure_us": np.array(exposures),
