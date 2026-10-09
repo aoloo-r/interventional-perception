@@ -23,7 +23,7 @@ import numpy as np
 from interventional_perception.emitter import split_on_off, strobe_response
 
 SURFACES = ("real", "picture", "screen", "mirror", "glass", "wall")
-EXPOSURES_US = (None, 1000)   # None = auto
+EXPOSURES_US = (8000, 1000)   # None = auto; auto clipped 63% of a white surface at 1 m and biased depth by 20%
 
 
 def capture(exposure_us: int | None, n_frames: int, width: int, height: int, fps: int, color_stride: int = 1) -> dict:
@@ -106,7 +106,7 @@ def main() -> None:
     stem += "_approach" if moving else ""
     for exposure in EXPOSURES_US:
         if moving:
-            input(f"back at the start for the {'auto' if exposure is None else exposure} exposure pass? press Enter, then roll in ")
+            input(f"back at the start for the {'auto' if exposure is None else exposure} us exposure pass? press Enter, then roll in ")
         n = int(args.approach * 30) if moving else args.frames
         rec = capture(exposure, n, 848, 480, 30, color_stride=6 if moving else 1)
         meta = {k: getattr(args, k) for k in ("surface", "distance", "angle", "lighting", "note", "approach")}
