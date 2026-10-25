@@ -21,7 +21,7 @@
       1–4 m, several angles, two lighting levels → `data/campus_v0/`.
 - [ ] **Physics models v0.** One predictive model per hypothesis per experiment (table below);
       sanity-check on Blender renders with a co-located 940 nm spotlight.
-- [ ] **Offline separability** (low bar): confusion matrix + per-class AUROC vs baselines
+- [ ] **Offline separability** (low bar; `scripts/separability.py`): confusion matrix + per-class AUROC vs baselines
       (depth-model confidence, LiDAR intensity, flash/no-flash glass mask).
 
 ## Phase 2 — Nov 7 → Dec 4 (first embodiment: TurtleBot4)
@@ -44,8 +44,8 @@
 |---|---|---|---|---|
 | Real geometry | dots land at stereo depth | inverse-square falloff at that depth | parallax matches depth | range matches |
 | Flat picture | dots on one plane | uniform falloff, no relief shading | pure homography | range is the plane |
-| Video screen | dots washed out by emission | no differential response | pure homography | range is the plane |
-| Planar mirror | flipped copy of own pattern; highlight on plane | virtual scene lit as if twice as far | parallax of the virtual room | range to reflected scene |
+| Video screen | dots on one plane (on−off cancels emission); low return, high ambient-to-return ratio; no glint at 2× | low differential return | pure homography | range is the plane |
+| Planar mirror | dots on the virtual room; own emitter reflection at 2× plane distance, only while the foot of the perpendicular lies on the mirror | virtual scene lit as if twice as far | parallax of the virtual room | range to reflected scene |
 | Glass pane | dots pass through; faint specular at pane | weak diffuse return; pane highlight | parallax of far scene | beam passes through |
 
 ## Evaluation

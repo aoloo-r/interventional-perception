@@ -7,18 +7,21 @@ scene is where it appears to be and there is no surface at the plane.
 
 Each experiment yields a small vector of observables:
 
-    pattern_strobe   depth at which the projected dots triangulate; strength of the specular
-                     image of the robot's own emitter (the "glint")
+    pattern_strobe   depth at which the projected dots triangulate; their diffuse on-minus-off
+                     return; strength of the specular image of the robot's own emitter (the
+                     "glint"), counted only when it triangulates at twice the plane distance
     flood_strobe     diffuse on-minus-off return; glint strength
     lateral_motion   depth implied by parallax
     range_scan       range of the return
     contact          distance at which the robot touches something
 
 Idealisations, all to be checked against captures: perfectly planar and clean mirror and glass,
-Lambertian scene, emitter co-located with the camera, no frame or edge cues, and the glint is
-visible only when the surface normal is inside the field of view (the robot roughly faces the
-surface and the foot of the perpendicular from the camera lies on it). Constants in ``Optics`` and
-``Noise`` are placeholders, not measurements.
+Lambertian scene, emitter co-located with the camera, no frame or edge cues. The glint is visible
+only when the foot of the perpendicular from the camera lies on the surface, i.e. within
+``half_extent`` of the point the camera faces: a 40 cm mirror at 2 m lost it when turned 7 degrees
+(D435i bench). A display's anti-glare coating spreads its reflection so that it does not
+triangulate at twice the distance (two close head-on captures), so a screen shows no glint.
+Constants in ``Optics`` and ``Noise`` are placeholders, not measurements.
 """
 
 from __future__ import annotations
@@ -35,6 +38,7 @@ class Scene:
     plane_distance: float          # m, to the candidate surface
     apparent_depth: float          # m, depth the appearance suggests (>= plane_distance)
     incidence_deg: float = 0.0     # angle between the optical axis and the surface normal
+    half_extent: float = np.inf    # m, from the point the camera faces to the surface's edge
     albedo: float = 0.5            # diffuse albedo of whatever finally scatters the light
 
 
@@ -43,7 +47,6 @@ class Optics:
     mirror_reflectance: float = 0.9
     glass_reflectance: float = 0.08    # both faces of a pane, near normal incidence
     glass_transmittance: float = 0.9
-    screen_reflectance: float = 0.05   # glossy front of a display
     screen_albedo: float = 0.05        # diffuse return of a display in the emitter band
     half_fov_deg: float = 43.0
     floor: float = 1e-3                # strength reported when nothing is detected
@@ -59,12 +62,12 @@ class Noise:
 
 
 def _glint(surface: Surface, scene: Scene, optics: Optics) -> float:
-    if abs(scene.incidence_deg) >= optics.half_fov_deg:
+    tilt = np.radians(abs(scene.incidence_deg))
+    if abs(scene.incidence_deg) >= optics.half_fov_deg or scene.plane_distance * np.tan(tilt) > scene.half_extent:
         return optics.floor
     return {
         Surface.MIRROR: optics.mirror_reflectance,
         Surface.GLASS: optics.glass_reflectance,
-        Surface.SCREEN: optics.screen_reflectance,
     }.get(surface, optics.floor)
 
 
@@ -84,10 +87,11 @@ def signature(surface: Surface, experiment: Experiment, scene: Scene, optics: Op
     """Predicted observables for one experiment (depths in metres, strengths in natural log)."""
     depth, gain = _light_path(surface, scene, optics)
     glint = np.log(_glint(surface, scene, optics))
+    ret = np.log(gain / depth ** 2)
     if experiment is Experiment.PATTERN_STROBE:
-        return np.array([depth, glint])
+        return np.array([depth, ret, glint])
     if experiment is Experiment.FLOOD_STROBE:
-        return np.array([np.log(gain / depth ** 2), glint])
+        return np.array([ret, glint])
     if experiment in (Experiment.LATERAL_MOTION, Experiment.RANGE_SCAN):
         # a flat picture or screen moves as its own plane; mirror and glass show the far scene
         return np.array([depth])
@@ -98,7 +102,7 @@ def signature(surface: Surface, experiment: Experiment, scene: Scene, optics: Op
 
 def _sigma(experiment: Experiment, sig: np.ndarray, noise: Noise) -> np.ndarray:
     if experiment is Experiment.PATTERN_STROBE:
-        return np.array([noise.depth_per_m2 * sig[0] ** 2, noise.log_glint])
+        return np.array([noise.depth_per_m2 * sig[0] ** 2, noise.log_return, noise.log_glint])
     if experiment is Experiment.FLOOD_STROBE:
         return np.array([noise.log_return, noise.log_glint])
     if experiment is Experiment.LATERAL_MOTION:
