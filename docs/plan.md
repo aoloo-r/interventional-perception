@@ -46,7 +46,7 @@
 | Flat picture | dots on one plane | uniform falloff, no relief shading | pure homography | range is the plane |
 | Video screen | dots on one plane (on−off cancels emission); low return, high ambient-to-return ratio; no glint at 2× | low differential return | pure homography | range is the plane |
 | Planar mirror | dots on the virtual room; own emitter reflection at 2× plane distance, only while the foot of the perpendicular lies on the mirror | virtual scene lit as if twice as far | parallax of the virtual room | range to reflected scene |
-| Glass pane | dots pass through; faint specular at pane | weak diffuse return; pane highlight | parallax of far scene | beam passes through |
+| Glass pane | dots pass through; own emitter reflection at 2× plane distance, as bright as a mirror's (same visibility condition) | weak diffuse return; pane highlight | parallax of far scene | beam passes through |
 
 ## Evaluation
 

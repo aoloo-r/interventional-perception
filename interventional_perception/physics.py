@@ -20,7 +20,9 @@ Lambertian scene, emitter co-located with the camera, no frame or edge cues. The
 only when the foot of the perpendicular from the camera lies on the surface, i.e. within
 ``half_extent`` of the point the camera faces: a 40 cm mirror at 2 m lost it when turned 7 degrees
 (D435i bench). A display's anti-glare coating spreads its reflection so that it does not
-triangulate at twice the distance (two close head-on captures), so a screen shows no glint.
+triangulate at twice the distance (two close head-on captures), so a screen shows no glint. The
+glint is scored by presence, not strength: a door pane gave one as bright as the mirror's (signal
+to noise 196-5634 against 327-3832), so strength does not separate mirror from glass.
 Constants in ``Optics`` and ``Noise`` are placeholders, not measurements.
 """
 
@@ -45,7 +47,6 @@ class Scene:
 @dataclass(frozen=True)
 class Optics:
     mirror_reflectance: float = 0.9
-    glass_reflectance: float = 0.08    # both faces of a pane, near normal incidence
     glass_transmittance: float = 0.9
     screen_albedo: float = 0.05        # diffuse return of a display in the emitter band
     half_fov_deg: float = 43.0
@@ -65,10 +66,7 @@ def _glint(surface: Surface, scene: Scene, optics: Optics) -> float:
     tilt = np.radians(abs(scene.incidence_deg))
     if abs(scene.incidence_deg) >= optics.half_fov_deg or scene.plane_distance * np.tan(tilt) > scene.half_extent:
         return optics.floor
-    return {
-        Surface.MIRROR: optics.mirror_reflectance,
-        Surface.GLASS: optics.glass_reflectance,
-    }.get(surface, optics.floor)
+    return 1.0 if surface in (Surface.MIRROR, Surface.GLASS) else optics.floor
 
 
 def _light_path(surface: Surface, scene: Scene, optics: Optics) -> tuple[float, float]:

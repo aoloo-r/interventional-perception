@@ -10,6 +10,7 @@ HEAD_ON = Scene(plane_distance=2.0, apparent_depth=6.0)
 OBLIQUE = Scene(plane_distance=2.0, apparent_depth=6.0, incidence_deg=50.0)
 FAR_SCENE = {Surface.REAL, Surface.MIRROR, Surface.GLASS}   # light ends up at the apparent depth
 FLAT = {Surface.PICTURE, Surface.SCREEN}
+SPECULAR = {Surface.MIRROR, Surface.GLASS}   # both glint at twice the distance; bench strengths overlap
 
 
 def groups(experiment, scene):
@@ -22,8 +23,17 @@ def test_likelihood_rows_are_distributions(experiment):
     assert L.shape == (5, 5) and np.allclose(L.sum(1), 1.0)
 
 
-def test_facing_the_surface_the_pattern_strobe_separates_all_five():
-    assert len(groups(Experiment.PATTERN_STROBE, HEAD_ON)) == 5
+def test_facing_the_surface_the_pattern_strobe_separates_all_but_mirror_from_glass():
+    assert groups(Experiment.PATTERN_STROBE, HEAD_ON) == [
+        {Surface.REAL}, {Surface.PICTURE}, {Surface.SCREEN}, SPECULAR]
+
+
+@pytest.mark.parametrize("scene", [HEAD_ON, OBLIQUE])
+def test_no_remote_experiment_separates_mirror_from_glass(scene):
+    m, g = SURFACES.index(Surface.MIRROR), SURFACES.index(Surface.GLASS)
+    for experiment in Experiment:
+        L = likelihood(experiment, scene, samples=2000)
+        assert 0.5 * np.abs(L[m] - L[g]).sum() < 0.1
 
 
 def test_without_the_glint_a_mirror_or_pane_looks_like_an_opening():
@@ -76,7 +86,13 @@ def decide(platform, scene, truth):
 @pytest.mark.parametrize("truth", SURFACES)
 def test_head_on_every_platform_leads_with_the_truth_after_one_strobe(platform, truth):
     t = decide(platform, HEAD_ON, truth)
-    assert t.leading == truth and t.history[0][0] is Experiment.PATTERN_STROBE
+    assert t.history[0][0] is Experiment.PATTERN_STROBE
+    if truth in SPECULAR:
+        # "a specular barrier at the plane" is decided; which one is not
+        mass = sum(t.posterior[SURFACES.index(s)] for s in SPECULAR)
+        assert mass >= t.threshold and not t.decided
+        return
+    assert t.leading == truth
     # picture vs screen rests on the return contrast alone, which the placeholder albedos set
     if truth not in FLAT:
         assert t.decided and len(t.history) == 1
