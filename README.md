@@ -1,7 +1,7 @@
 # Interventional Perception
 
 A platform-agnostic perception method: a robot determines what a surface is — real geometry,
-flat picture, video screen, planar mirror or glass pane — by running small physical experiments
+flat picture, video screen, or a specular barrier (planar mirror or glass pane) — by running small physical experiments
 with its own active illumination, motion and contact, and writes the verified class and its
 provenance into its costmap.
 

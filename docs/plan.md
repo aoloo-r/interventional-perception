@@ -33,12 +33,16 @@
 
 ## Spring 2027 — high bar
 
-- [ ] Full 5-class lobby course vs LiDAR-only, stereo+LiDAR, learned-depth-only (10 runs each).
+- [ ] Full 4-class lobby course (mirrors and glass both included) vs LiDAR-only, stereo+LiDAR, learned-depth-only (10 runs each).
 - [ ] Second embodiment (RealSense D435/D455 on a different robot) to show transfer.
 - [ ] Model-under-test sweep (stereo, Depth Anything 3, VGGT); detection power vs range and lux.
 - [ ] RSS key dates: Stage-1 decisions Feb 5, Extension Charter Feb 26, final paper Apr 16.
 
 ## Predicted signatures
+
+Mirror and glass are one hypothesis, `specular` (Nov 2): on the D435i both reflected the emitter
+at twice the plane distance with overlapping strength, and no remote experiment told them apart.
+The dataset keeps them as separate instance labels.
 
 | Hypothesis | Pattern strobe | Flood strobe | Lateral motion (10–20 cm) | Range scan |
 |---|---|---|---|---|
@@ -50,7 +54,7 @@
 
 ## Evaluation
 
-1. Separability — 5-class confusion, per-class AUROC.
+1. Separability — 4-class confusion (real, picture, screen, specular), per-class AUROC.
 2. Experiment efficiency — # and cost of experiments per decision, time-to-decision.
 3. Closed loop — collisions, false stops, false-obstacle / false-free-space costmap area, detour length.
 4. Generality — RealSense embodiment; model-under-test sweep.

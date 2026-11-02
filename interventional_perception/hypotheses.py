@@ -9,8 +9,9 @@ class Surface(str, Enum):
     REAL = "real"
     PICTURE = "picture"
     SCREEN = "screen"
-    MIRROR = "mirror"
-    GLASS = "glass"
+    # planar mirror or glass pane: a solid plane that shows a far scene and reflects the emitter at
+    # twice its distance; on the D435i bench no remote experiment told the two apart
+    SPECULAR = "specular"
 
 
 class Experiment(str, Enum):

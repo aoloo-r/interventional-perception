@@ -22,7 +22,8 @@ only when the foot of the perpendicular from the camera lies on the surface, i.e
 (D435i bench). A display's anti-glare coating spreads its reflection so that it does not
 triangulate at twice the distance (two close head-on captures), so a screen shows no glint. The
 glint is scored by presence, not strength: a door pane gave one as bright as the mirror's (signal
-to noise 196-5634 against 327-3832), so strength does not separate mirror from glass.
+to noise 196-5634 against 327-3832), so strength does not separate mirror from glass, and the
+two are one hypothesis, ``specular``.
 Constants in ``Optics`` and ``Noise`` are placeholders, not measurements.
 """
 
@@ -46,8 +47,6 @@ class Scene:
 
 @dataclass(frozen=True)
 class Optics:
-    mirror_reflectance: float = 0.9
-    glass_transmittance: float = 0.9
     screen_albedo: float = 0.05        # diffuse return of a display in the emitter band
     half_fov_deg: float = 43.0
     floor: float = 1e-3                # strength reported when nothing is detected
@@ -66,7 +65,7 @@ def _glint(surface: Surface, scene: Scene, optics: Optics) -> float:
     tilt = np.radians(abs(scene.incidence_deg))
     if abs(scene.incidence_deg) >= optics.half_fov_deg or scene.plane_distance * np.tan(tilt) > scene.half_extent:
         return optics.floor
-    return 1.0 if surface in (Surface.MIRROR, Surface.GLASS) else optics.floor
+    return 1.0 if surface is Surface.SPECULAR else optics.floor
 
 
 def _light_path(surface: Surface, scene: Scene, optics: Optics) -> tuple[float, float]:
@@ -76,8 +75,10 @@ def _light_path(surface: Surface, scene: Scene, optics: Optics) -> tuple[float, 
         Surface.REAL: (z, scene.albedo),
         Surface.PICTURE: (d, scene.albedo),
         Surface.SCREEN: (d, optics.screen_albedo),
-        Surface.MIRROR: (z, scene.albedo * optics.mirror_reflectance ** 2),
-        Surface.GLASS: (z, scene.albedo * optics.glass_transmittance ** 2),
+        # the 10-20% lost at a mirror or pane is indistinguishable from the unknown albedo of the
+        # scene behind it; modelling it would let pattern and flood returns, which share that
+        # albedo, count the same weak evidence twice
+        Surface.SPECULAR: (z, scene.albedo),
     }[surface]
 
 
