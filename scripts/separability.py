@@ -15,6 +15,15 @@ data/campus_v0/rois.json. Measurements:
     glow       ambient (emitter-off) level over active return (on minus off), long exposure, times
                1/z_roi^2 so that range cancels: for a passive surface it tracks ambient over emitter
                irradiance; a screen adds its own emission over a low infrared albedo
+
+Decision rules are frozen (tag thresholds-v0, 2026-11-09). They were chosen on the 27 v0 stations
+themselves, so v0 is not evidence for them; every capture after the tag is held-out and must be
+scored with these values unchanged. They are for the D435i at these exposures: SNR and glow
+depend on the sensor, so another camera gets its own thresholds, fixed before its held-out set.
+
+    specular   glint_snr > GLINT_SNR and |glint_z / z_ref - 2| < GLINT_AT_2X
+    screen     not specular and glow > GLOW_SCREEN (v0 walls 3.6-7.8, screens 14.5-58.6)
+    none       neither: opaque, an opening, or a specular surface turned away (unverified)
 """
 
 from __future__ import annotations
@@ -24,6 +33,10 @@ import json
 from pathlib import Path
 
 import numpy as np
+
+GLINT_SNR = 100.0
+GLINT_AT_2X = 0.3
+GLOW_SCREEN = 10.0
 
 
 def _blur(img: np.ndarray, r: int = 1) -> np.ndarray:
@@ -101,6 +114,12 @@ def _glow(rec, roi) -> float:
     return float(off / max(active, 1e-3))  # range is divided out by the caller
 
 
+def call(r: dict) -> str:
+    if r["glint_snr"] > GLINT_SNR and abs(r["glint_z"] / r["z_ref"] - 2) < GLINT_AT_2X:   # nan compares False
+        return "specular"
+    return "screen" if r["glow"] > GLOW_SCREEN else "none"
+
+
 def station(folder: Path, stem: str, boxes: dict) -> dict:
     long_ = np.load(folder / f"{stem}_8000.npz")
     short = np.load(folder / f"{stem}_1000.npz")
@@ -120,11 +139,18 @@ def main() -> None:
     rois = json.loads((args.data / "rois.json").read_text())
     rows = [station(args.data / stem.split("_")[0], stem, b) for stem, b in rois.items() if not stem.startswith("_")]
 
-    cols = ("surface", "angle", "z_ref", "z_roi", "valid", "glow", "glint_snr", "glint_hit", "glint_z")
-    print(f"{'station':42s}" + "".join(f"{c:>10s}" for c in cols[1:]) + "  z_roi/ref  glint_z/ref")
     for r in rows:
-        print(f"{r['stem'][:42]:42s}" + "".join(f"{r[c]:10.2f}" for c in cols[1:])
-              + f"  {r['z_roi'] / r['z_ref']:9.2f}  {r['glint_z'] / r['z_ref']:11.2f}")
+        r["call"] = call(r)
+
+    cols = ("surface", "angle", "z_ref", "z_roi", "valid", "glow", "glint_snr", "glint_hit", "glint_z", "call")
+    print(f"{'station':42s}" + "".join(f"{c:>10s}" for c in cols[1:-1]) + "  z_roi/ref  glint_z/ref  call")
+    for r in rows:
+        print(f"{r['stem'][:42]:42s}" + "".join(f"{r[c]:10.2f}" for c in cols[1:-1])
+              + f"  {r['z_roi'] / r['z_ref']:9.2f}  {r['glint_z'] / r['z_ref']:11.2f}  {r['call']}")
+    surfaces = sorted({r["surface"] for r in rows})
+    print("\ncalls by surface: " + "; ".join(
+        f"{s} " + ", ".join(f"{c} {sum(r['call'] == c for r in rows if r['surface'] == s)}"
+                            for c in ("specular", "screen", "none")) for s in surfaces))
     if args.csv:
         args.csv.write_text(",".join(("stem",) + cols) + "\n" + "".join(
             ",".join([r["stem"]] + [str(r[c]) for c in cols]) + "\n" for r in rows))
