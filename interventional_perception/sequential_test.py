@@ -8,6 +8,14 @@ Each experiment ``e`` has a discrete observation model ``L_e[h, y] = P(y | h, e)
 and the test stops when ``max(p) >= threshold`` or no remaining experiment is informative enough
 (the surface is then labelled ``imagined`` in the costmap).
 
+With ``error_cost`` set (seconds a wrong label is worth), choice and stopping instead follow the
+exact Bayes-optimal policy for expected cost plus ``error_cost`` times P(wrong label). Because each
+experiment runs at most once and outcomes are independent given the hypothesis, the posterior
+depends only on the set of (experiment, outcome) pairs, so there are (K + 1)^E belief states
+(3125 for five experiments with four outcomes) and dynamic programming solves it exactly. On
+the physics models, Eq. above chose experiments within 1% of optimal; its threshold stop is what
+cost up to 2x (scripts/policy_benchmark.py).
+
 The update treats outcomes as independent given the hypothesis. That holds across different
 experiments but not across repeats of one experiment on a static scene, which share the same
 systematic error, so each experiment is run at most ``max_repeats`` times (default once); a driver
@@ -36,6 +44,7 @@ class SequentialTest:
     min_gain_per_cost: float = 1e-3
     max_repeats: int = 1
     prior: np.ndarray | None = None
+    error_cost: float | None = None               # set: Bayes-optimal choice and stopping
     posterior: np.ndarray = field(init=False)
     history: list[tuple[Hashable, int]] = field(init=False, default_factory=list)
 
@@ -70,9 +79,39 @@ class SequentialTest:
         cands = [e for e in cands if done.count(e) < self.max_repeats]
         if not cands:
             return None
+        if self.error_cost is not None:
+            if self.max_repeats != 1:
+                raise ValueError("the optimal policy assumes each experiment runs at most once")
+            return self.plan(cands)[1]
         scored = [(self.expected_gain(e) / self.costs[e], e) for e in cands]
         best_score, best = max(scored, key=lambda t: t[0])
         return best if best_score >= self.min_gain_per_cost else None
+
+    def plan(self, available: Sequence[Hashable]) -> tuple[float, Hashable | None]:
+        """Bayes risk from the current posterior and the optimal next experiment (None = stop),
+        by dynamic programming over the remaining ``available`` experiments."""
+        lam = float(self.error_cost)
+        Ls = {e: np.asarray(self.likelihoods[e], float) for e in available}
+        memo: dict[frozenset, tuple[float, Hashable | None]] = {}
+
+        def V(p: np.ndarray, seen: frozenset) -> tuple[float, Hashable | None]:
+            if seen in memo:
+                return memo[seen]
+            best = (lam * (1 - float(p.max())), None)
+            done = {e for e, _ in seen}
+            for e, L in Ls.items():
+                if e in done:
+                    continue
+                risk = self.costs[e]
+                for y, q in enumerate(p @ L):
+                    if q > 1e-12:
+                        risk += q * V(p * L[:, y] / q, seen | {(e, y)})[0]
+                if risk < best[0] - 1e-12:
+                    best = (risk, e)
+            memo[seen] = best
+            return best
+
+        return V(self.posterior, frozenset())
 
     def update(self, experiment: Hashable, outcome: int) -> np.ndarray:
         L = np.asarray(self.likelihoods[experiment], float)
@@ -85,6 +124,8 @@ class SequentialTest:
 
     @property
     def decided(self) -> bool:
+        if self.error_cost is not None:
+            return False          # the optimal policy decides by returning None from choose()
         return float(self.posterior.max()) >= self.threshold
 
     @property

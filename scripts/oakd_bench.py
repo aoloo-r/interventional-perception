@@ -98,6 +98,8 @@ def capture(mode: str, n_frames: int, resolution: str = "400_P", fps: int = 30,
     import depthai as dai
 
     streams = ("left", "right", "depth") if stereo else ("left",)
+    t0 = time.monotonic()
+    first = None
     with dai.Device(_pipeline(mode, resolution, fps, exposure_us, iso, stereo)) as dev:
         if not dev.getIrDrivers():
             raise SystemExit(f"{dev.getDeviceName()}: no IR drivers (not a Pro model)")
@@ -110,9 +112,12 @@ def capture(mode: str, n_frames: int, resolution: str = "400_P", fps: int = 30,
         while len(rows) < n_frames:
             for s, q in queues.items():
                 f = q.get()
+                first = first or time.monotonic()
                 pending.setdefault(f.getSequenceNum(), {})[s] = f
             for seq in sorted(k for k, v in pending.items() if len(v) == len(streams)):
                 group = pending.pop(seq)
+                if not rows and not skip:
+                    t_ready = time.monotonic()
                 if skip:
                     skip -= 1
                 else:
@@ -132,6 +137,9 @@ def capture(mode: str, n_frames: int, resolution: str = "400_P", fps: int = 30,
         "reported_on": np.full(len(rows), -1),       # no per-frame emitter metadata on the OAK-D
         "exposure_us": np.array([g["left"].getExposureTime().total_seconds() * 1e6 for _, g in rows]).round().astype(int),
         "camera": name,
+        # experiment cost on this host: opening the camera, and until the settled stream starts
+        "open_s": first - t0,
+        "ready_s": t_ready - t0,
     }
     if stereo:
         h, w = left.shape[1:]
@@ -175,7 +183,7 @@ def main() -> None:
         args.out.mkdir(parents=True, exist_ok=True)
         path = args.out / f"{args.label}_{args.mode}_{time.strftime('%Y%m%d_%H%M%S')}.npz"
         np.savez_compressed(path, **rec)
-        print("saved", path)
+        print("saved", path, f" camera open {rec['open_s']:.2f} s, settled stream after {rec['ready_s']:.2f} s")
         report(path, args.mode)
         return
 
@@ -191,7 +199,7 @@ def main() -> None:
         path = folder / f"{stem}_{exposure}.npz"
         np.savez_compressed(path, meta=json.dumps(meta), **rec)
         on = rec["emitter_on"]
-        print(f"saved {path}  on/off {int(on.sum())}/{int((~on).sum())}  dprime {split.dprime:.0f}  "
+        print(f"saved {path}  ready after {rec['ready_s']:.2f} s  on/off {int(on.sum())}/{int((~on).sum())}  dprime {split.dprime:.0f}  "
               f"exposure {int(np.median(rec['exposure_us']))} us  saturated {(rec['left'] == 255).mean():.1%}")
 
 

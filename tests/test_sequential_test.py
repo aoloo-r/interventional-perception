@@ -77,3 +77,38 @@ def test_max_repeats_allows_opt_in_repeats():
     t = make_test(REALSENSE, threshold=0.95, max_repeats=2)
     t.update(Experiment.PATTERN_STROBE, 3)
     assert t.choose() == Experiment.PATTERN_STROBE
+
+
+def _bayes_risk(test: SequentialTest, choose, lam: float) -> float:
+    """Exact expected cost + lam * P(wrong MAP) of a selection/stopping rule, by enumeration."""
+    def go(t: SequentialTest) -> float:
+        e = choose(t)
+        if e is None:
+            return lam * (1 - t.posterior.max())
+        L = np.asarray(t.likelihoods[e])
+        risk = t.costs[e]
+        for y, q in enumerate(t.posterior @ L):
+            if q > 1e-12:
+                nxt = SequentialTest(t.hypotheses, t.likelihoods, t.costs, threshold=t.threshold,
+                                     prior=t.posterior, error_cost=t.error_cost)
+                nxt.history = list(t.history)
+                nxt.update(e, y)
+                risk += q * go(nxt)
+        return risk
+    return go(test)
+
+
+@pytest.mark.parametrize("lam", [0.05, 1.0, 30.0, 1000.0])
+def test_optimal_policy_is_never_worse_than_eq1(lam):
+    opt = make_test(TURTLEBOT4, error_cost=lam)
+    eq1 = make_test(TURTLEBOT4)
+    r_opt = _bayes_risk(opt, lambda t: t.choose(), lam)
+    assert np.isclose(r_opt, opt.plan(list(MODELS))[0])
+    for th in (0.6, 0.9, 0.95, 0.99):
+        eq1.threshold = th
+        assert r_opt <= _bayes_risk(eq1, lambda t: t.choose(), lam) + 1e-9
+
+
+def test_optimal_policy_stops_when_errors_are_cheaper_than_experiments():
+    assert make_test(TURTLEBOT4, error_cost=0.01).choose() is None
+    assert make_test(TURTLEBOT4, error_cost=100.0).choose() == Experiment.PATTERN_STROBE
