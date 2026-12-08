@@ -14,3 +14,9 @@ __pycache__/
 *.log
 *.out
 .venv-fa/
+
+# Report media
+*.npz
+*.mp4
+pylib/
+wheels-pi/
