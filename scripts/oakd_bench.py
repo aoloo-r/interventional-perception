@@ -34,7 +34,10 @@ from interventional_perception.emitter import split_on_off, strobe_response
 MODES = ("pattern", "flood")
 SURFACES = ("real", "picture", "screen", "mirror", "glass", "wall")
 EXPOSURES_US = (8000, 1000)       # as capture_station.py: dots want a long exposure, the glint a short one
-DOT_MA, FLOOD_MA = 500, 200       # Luxonis example values; they advise staying below 765 mA for duty cycle
+# Luxonis' example uses 500 mA for the dots (they advise staying below 765 mA for duty cycle). On the
+# TurtleBot4 (camera powered from the Pi's USB) both mono cameras + dots at 500 mA drop the USB link
+# (X_LINK_ERROR); 450 mA ran clean (Nov 18 robot session), so 400 leaves margin for StereoDepth.
+DOT_MA, FLOOD_MA = 400, 200
 
 TOGGLE = """
 dot, flood = {dot}, {flood}
