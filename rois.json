@@ -1,0 +1,20 @@
+{
+  "_about": "Per-station boxes [x0, y0, x1, y1] in left-IR pixels (848x480). roi = inside of the candidate surface; ref = an opaque surface coplanar with it (for a mirror, the box face it leans on); null ref = the roi itself is opaque. Keyed by the capture stem without the exposure suffix.",
+  "mirror_d1.00_a+0_bright_20261009_124249": {"roi": [345, 150, 490, 290], "ref": [235, 150, 325, 290]},
+  "mirror_d2.00_a+0_bright_20261009_125018": {"roi": [400, 205, 474, 270], "ref": [400, 130, 480, 190]},
+  "mirror_d2.00_a+30_bright_20261009_131515": {"roi": [465, 195, 538, 265], "ref": [460, 110, 545, 180]},
+  "mirror_d2.00_a+45_bright_20261009_132326": {"roi": [418, 198, 485, 265], "ref": [420, 120, 485, 185]},
+  "mirror_d2.00_a+45_bright_20261009_132626": {"roi": [528, 188, 600, 265], "ref": [430, 130, 510, 250]},
+  "mirror_d3.00_a+0_bright_20261009_130229": {"roi": [386, 215, 431, 260], "ref": [390, 165, 430, 205]},
+  "mirror_d4.00_a+0_bright_20261009_130707": {"roi": [382, 218, 417, 256], "ref": [385, 175, 415, 208]},
+  "screen_d0.75_a+0_bright_20261009_135547": {"roi": [290, 160, 610, 340], "ref": null},
+  "screen_d1.00_a+0_bright_20261009_134858": {"roi": [300, 195, 525, 320], "ref": null},
+  "screen_d2.00_a+0_bright_20261009_135133": {"roi": [378, 188, 495, 272], "ref": null},
+  "screen_d2.00_a+20_bright_20261009_135802": {"roi": [410, 210, 495, 290], "ref": null},
+  "screen_d3.00_a+0_bright_20261009_135317": {"roi": [440, 200, 495, 250], "ref": null},
+  "wall_d1.00_a+0_bright_20261009_111833": {"roi": [390, 40, 560, 280], "ref": null},
+  "wall_d2.00_a+0_bright_20261009_115421": {"roi": [385, 20, 465, 240], "ref": null},
+  "wall_d2.00_a+0_bright_20261009_120353": {"roi": [335, 135, 530, 300], "ref": null},
+  "wall_d3.50_a+0_bright_20261009_123109": {"roi": [330, 205, 440, 285], "ref": null},
+  "wall_d4.00_a+0_bright_20261009_120928": {"roi": [358, 210, 460, 282], "ref": null}
+}
